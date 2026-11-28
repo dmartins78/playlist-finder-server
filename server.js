@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 
@@ -10,7 +9,7 @@ app.use(express.json());
 
 app.get("/", (req, res) => {
   res.json({
-    nombre: "Playlist Finder Server",
+    nombre: "Playlist Finder",
     estado: "Funcionando",
     version: "1.0.0"
   });
