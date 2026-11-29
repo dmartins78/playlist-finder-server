@@ -1,15 +1,16 @@
 {
   "name": "playlist-finder-server",
   "version": "1.0.0",
-  "private": true,
+  "description": "Playlist Finder",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "cors": "^2.8.5"
-  },
-  "engines": {
-    "node": ">=20"
+    "express": "^4.21.2",
+    "cors": "^2.8.5",
+    "teleproto": "^1.234.0",
+    "telegram": "*",
+    "@supabase/supabase-js": "*"
   }
 }

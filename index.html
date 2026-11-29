@@ -1,0 +1,440 @@
+
+  <!DOCTYPE html>
+  <html lang="es">
+  
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Playlist Finder</title>
+    <style>
+      * {
+        box-sizing: border-box
+      }
+  
+      body {
+        margin: 0;
+        background: #0b1020;
+        color: white;
+        font-family: Arial, sans-serif
+      }
+  
+      header {
+        padding: 35px 15px;
+        text-align: center;
+        background: #121b32;
+        border-bottom: 1px solid #293754
+      }
+  
+      h1 {
+        margin: 0;
+        color: #45d6b5;
+        font-size: 36px
+      }
+  
+      header p {
+        color: #aab5ca
+      }
+  
+      main {
+        max-width: 1000px;
+        margin: 35px auto;
+        padding: 15px
+      }
+  
+      .card {
+        background: #141e35;
+        border: 1px solid #293754;
+        border-radius: 15px;
+        padding: 22px;
+        margin-bottom: 22px
+      }
+  
+      h2 {
+        color: #45d6b5
+      }
+  
+      .search {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap
+      }
+  
+      input {
+        flex: 1;
+        min-width: 200px;
+        padding: 15px;
+        border-radius: 10px;
+        border: 1px solid #34415d;
+        background: #18233b;
+        color: white;
+        font-size: 16px
+      }
+  
+      button,
+      .action {
+        padding: 12px 17px;
+        border: 0;
+        border-radius: 8px;
+        background: #45d6b5;
+        color: #07121c;
+        font-weight: bold;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+        margin: 5px 5px 5px 0
+      }
+  
+      button:disabled {
+        opacity: .5;
+        cursor: wait
+      }
+  
+      #status,
+      #fileStatus {
+        color: #aab5ca
+      }
+  
+      .result {
+        background: #182640;
+        border: 1px solid #34415d;
+        border-radius: 12px;
+        padding: 18px;
+        margin-top: 14px
+      }
+  
+      .result h3 {
+        color: #45d6b5;
+        margin-top: 0
+      }
+  
+      .result p {
+        color: #c0cadd;
+        line-height: 1.5
+      }
+  
+      .stars {
+        color: #ffd166 !important
+      }
+  
+      .url {
+        font-size: 12px;
+        overflow-wrap: anywhere;
+        color: #8ea5c9 !important
+      }
+  
+      .availability {
+        font-weight: bold
+      }
+  
+      footer {
+        text-align: center;
+        color: #71809b;
+        padding: 30px
+      }
+    </style>
+  </head>
+  
+  <body>
+    <header>
+      <h1>📡 PLAYLIST FINDER</h1>
+      <p>Buscador de listas M3U y M3U8</p>
+    </header>
+  
+    <main>
+      <div class="card">
+        <h2>🔎 Buscar listas</h2>
+        <div class="search">
+          <input id="query" placeholder="Ej. radio, música, televisión...">
+          <button id="searchButton" onclick="buscar()">BUSCAR</button>
+        </div>
+        <p id="status">Escribe lo que quieres encontrar.</p>
+      </div>
+  
+      <div class="card">
+        <h2>📂 Mis listas</h2>
+        <input type="file" id="file" accept=".m3u,.m3u8,.txt">
+        <p id="fileStatus">Carga tu propia lista M3U o M3U8.</p>
+      </div>
+  
+      <div class="card">
+        <h2>📋 Resultados encontrados</h2>
+        <div id="results"></div>
+      </div>
+    </main>
+  
+    <footer>Playlist Finder · Tu buscador multimedia</footer>
+  
+    <script>
+      
+async function buscar(){
+  const q = document.getElementById("query").value.trim();
+  const status = document.getElementById("status");
+  const results = document.getElementById("results");
+  const button = document.getElementById("searchButton");
+
+  if (!q) {
+    status.textContent = "Escribe algo para buscar.";
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = "🔎 Buscando simultáneamente en GitHub y Telegram...";
+  results.replaceChildren();
+
+  try {
+    const urls = [
+      "/api/search?q=" + encodeURIComponent(q),
+      "/api/telegram/search?q=" + encodeURIComponent(q)
+    ];
+
+    const respuestas = await Promise.allSettled(
+      urls.map(async url => {
+        const r = await fetch(url);
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || "Error de búsqueda");
+        return data;
+      })
+    );
+
+    const github = respuestas[0].status === "fulfilled"
+      ? respuestas[0].value.results || []
+      : [];
+
+    const telegram = respuestas[1].status === "fulfilled"
+      ? respuestas[1].value.results || []
+      : [];
+
+    const fallos = [];
+    if (respuestas[0].status === "rejected") {
+      fallos.push("GitHub: " + respuestas[0].reason.message);
+    }
+    if (respuestas[1].status === "rejected") {
+      fallos.push("Telegram: " + respuestas[1].reason.message);
+    }
+
+    const encontrados = [
+      ...github.map(item => ({...item, source: "GitHub"})),
+      ...telegram.map(item => ({...item, source: "Telegram"}))
+    ];
+
+    status.textContent =
+      "Encontradas " + encontrados.length +
+      " listas: " + github.length + " en GitHub y " +
+      telegram.length + " en Telegram." +
+      (fallos.length ? " Avisos: " + fallos.join(" | ") : "");
+
+    if (encontrados.length === 0) {
+      results.textContent = fallos.length
+        ? "No se pudieron obtener resultados. " + fallos.join(" | ")
+        : "No se han encontrado listas.";
+      return;
+    }
+
+    const comprobaciones = [];
+
+    encontrados.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "result";
+
+      const title = document.createElement("h3");
+      title.textContent = "📺 " + (item.title || "Lista M3U/M3U8");
+
+      const source = document.createElement("p");
+      source.textContent = item.source === "Telegram"
+        ? "✈️ Fuente: Telegram"
+        : "🌐 Fuente: GitHub";
+
+      const description = document.createElement("p");
+      description.textContent = item.description || "Lista M3U/M3U8";
+
+      const repository = document.createElement("p");
+      repository.textContent = "📁 " + (item.repository || "Origen desconocido");
+
+      const stars = document.createElement("p");
+      stars.className = "stars";
+      stars.textContent = "⭐ " + (item.stars || 0) + " estrellas";
+
+      const size = document.createElement("p");
+      size.textContent = "📦 Tamaño: " +
+        (item.size ? Math.round(item.size / 1024 * 10) / 10 + " KB" : "Desconocido");
+
+      const availability = document.createElement("p");
+      availability.className = "availability";
+
+      const url = document.createElement("p");
+      url.className = "url";
+      url.textContent = item.url || "Sin enlace disponible";
+
+      const open = document.createElement("a");
+      open.className = "action";
+      open.href = item.url || item.repo_url || "#";
+      open.target = "_blank";
+      open.rel = "noopener noreferrer";
+      open.textContent = item.source === "Telegram"
+        ? "✈️ ABRIR ENLACE DE TELEGRAM"
+        : "▶ ABRIR LISTA";
+
+      const copy = document.createElement("button");
+      copy.textContent = "📋 COPIAR ENLACE";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(item.url || item.repo_url);
+          copy.textContent = "✓ COPIADO";
+        } catch (error) {
+          copy.textContent = "No se pudo copiar";
+        }
+      });
+
+      card.append(title, source, description, repository, stars, size,
+        availability, url, open, copy);
+
+      if (item.repo_url) {
+        const repo = document.createElement("a");
+        repo.className = "action";
+        repo.href = item.repo_url;
+        repo.target = "_blank";
+        repo.rel = "noopener noreferrer";
+        repo.textContent = item.source === "Telegram"
+          ? "VER MENSAJE DE TELEGRAM"
+          : "VER REPOSITORIO";
+        card.appendChild(repo);
+      }
+
+      results.appendChild(card);
+
+      if (item.source === "Telegram") {
+        availability.textContent =
+          "✈️ Resultado de Telegram. Disponibilidad no comprobada.";
+      } else {
+        availability.textContent = "⏳ Comprobando disponibilidad...";
+
+        comprobaciones.push(async () => {
+          try {
+            const check = await fetch("/api/check", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({url: item.url})
+            });
+
+            const result = await check.json();
+
+            availability.textContent =
+              result.status === "active"
+                ? "🟢 LISTA DISPONIBLE"
+                : "🔴 NO DISPONIBLE";
+          } catch (error) {
+            availability.textContent = "⚠️ No se pudo comprobar";
+          }
+        });
+      }
+    });
+
+    let siguiente = 0;
+
+    async function trabajador() {
+      while (siguiente < comprobaciones.length) {
+        const tarea = comprobaciones[siguiente++];
+        await tarea();
+      }
+    }
+
+    await Promise.all([
+      trabajador(),
+      trabajador(),
+      trabajador(),
+      trabajador()
+    ]);
+
+  } catch (error) {
+    status.textContent = "⚠️ " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+  document.getElementById("query").addEventListener("keydown",e=>{
+  if(e.key==="Enter")buscar();
+  });
+  
+  document.getElementById("file").addEventListener("change",function(){
+  const file=this.files[0];
+  if(file){
+  document.getElementById("fileStatus").textContent="Archivo seleccionado: "+file.name;
+  }
+  });
+    </script>
+  
+<section class="card" id="telegram-card">
+  <h2>📲 Conectar Telegram</h2>
+  <p>Conecta tu cuenta personal para preparar la búsqueda en tus canales y grupos.</p>
+  <label for="tg-phone">Número de teléfono</label>
+  <input id="tg-phone" type="tel" placeholder="+34 600000000">
+  <button type="button" onclick="tgSolicitar()">Solicitar código</button>
+  <div id="tg-verificacion" hidden>
+    <p>Introduce el código recibido en Telegram.</p>
+    <input id="tg-code" type="text" placeholder="Código de Telegram" autocomplete="one-time-code">
+    <input id="tg-password" type="password" placeholder="Contraseña de verificación en dos pasos" autocomplete="current-password">
+    <button type="button" onclick="tgVerificar()">Verificar acceso</button>
+  </div>
+  <p id="tg-status" role="status">Comprobando conexión...</p>
+</section>
+<script>
+async function tgSolicitar() {
+  const phone = document.getElementById('tg-phone').value.trim();
+  const status = document.getElementById('tg-status');
+  status.textContent = 'Solicitando código...';
+  try {
+    const r = await fetch('/api/telegram/code', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({phone})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'No se pudo solicitar el código.');
+    document.getElementById('tg-verificacion').hidden = false;
+    status.textContent = 'Código solicitado. Revisa tu aplicación de Telegram.';
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+  }
+}
+async function tgVerificar() {
+  const code = document.getElementById('tg-code').value.trim();
+  const password = document.getElementById('tg-password').value;
+  const status = document.getElementById('tg-status');
+  status.textContent = 'Verificando...';
+  try {
+    const r = await fetch('/api/telegram/verify', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code, password})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'No se pude verificar.');
+    if (data.necesitaPassword) {
+      status.textContent = 'Telegram solicita tu contraseña de verificación en dos pasos. Introdúcela y pulsa Verificar acceso.';
+      return;
+    }
+    if (data.conectado) {
+      document.getElementById('tg-verificacion').hidden = true;
+      document.getElementById('tg-password').value = '';
+      document.getElementById('tg-code').value = '';
+      status.textContent = '🟢 Telegram conectado correctamente.';
+    }
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+  }
+}
+fetch('/api/telegram/status')
+  .then(r => r.json())
+  .then(data => {
+    document.getElementById('tg-status').textContent =
+      data.sesionGuardada ? 'Sesión de Telegram guardada.' : 'Telegram todavía no está conectado.';
+  })
+  .catch(() => {
+    document.getElementById('tg-status').textContent = 'No se pudo consultar Telegram.';
+  });
+</script>
+
+</body>
+  
+  </html>
